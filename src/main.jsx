@@ -174,7 +174,9 @@ function App() {
       setLocked(false);
       if (!response.ok)
         throw new Error(
-          "Unable to load the local API. Check that python server.py is running.",
+          ["localhost", "127.0.0.1"].includes(window.location.hostname)
+            ? "Unable to reach the local API. Start it with python server.py."
+            : "The workspace service is temporarily unavailable. Please retry.",
         );
       setData(await response.json());
       setError("");
