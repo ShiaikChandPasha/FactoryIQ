@@ -133,6 +133,18 @@ function Progress({ value }) {
   );
 }
 function App() {
+  const [locked, setLocked] = useState(false);
+  const [accessInput, setAccessInput] = useState("");
+  function apiFetch(url, options = {}) {
+    const token = sessionStorage.getItem("factoryiq-access");
+    return fetch(url, {
+      ...options,
+      headers: {
+        ...options.headers,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+  }
   const [sort, setSort] = useState("default"),
     [globalSearch, setGlobalSearch] = useState(false),
     [globalQuery, setGlobalQuery] = useState("");
@@ -149,7 +161,17 @@ function App() {
     [compact, setCompact] = useState(false);
   async function load() {
     try {
-      const response = await fetch("/api/workspace");
+      const response = await apiFetch("/api/workspace");
+      if (response.status === 401) {
+        setLocked(true);
+        setError(
+          sessionStorage.getItem("factoryiq-access")
+            ? "Access token was not accepted."
+            : "",
+        );
+        return;
+      }
+      setLocked(false);
       if (!response.ok)
         throw new Error(
           "Unable to load the local API. Check that python server.py is running.",
@@ -276,7 +298,7 @@ function App() {
     setSaving(true);
     try {
       const { kind, record } = modal;
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/${kind}${record.id ? "/" + record.id : ""}`,
         {
           method: record.id ? "PUT" : "POST",
@@ -353,6 +375,34 @@ function App() {
           .map((r) => ({ ...r, kind: "inventory" })),
       ].filter((r) => site === "All sites" || r.site === site)
     : [];
+  if (locked)
+    return (
+      <div className="access-screen">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sessionStorage.setItem("factoryiq-access", accessInput.trim());
+            load();
+          }}
+        >
+          <div className="brand-icon">
+            <Factory size={25} />
+          </div>
+          <h1>FactoryIQ workspace</h1>
+          <p>Enter your workspace access token to continue.</p>
+          <input
+            type="password"
+            required
+            autoFocus
+            aria-label="Workspace access token"
+            value={accessInput}
+            onChange={(e) => setAccessInput(e.target.value)}
+          />
+          {error && <p>{error}</p>}
+          <button className="primary">Open workspace</button>
+        </form>
+      </div>
+    );
   return (
     <div className={`app ${compact ? "compact" : ""}`}>
       <aside className="sidebar">

@@ -2,6 +2,8 @@
 import json
 import sqlite3
 import os
+import hmac
+import mimetypes
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -67,6 +69,13 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 class Handler(BaseHTTPRequestHandler):
+    def authorized(self):
+        token = os.environ.get('FACTORYIQ_TOKEN')
+        if token and not hmac.compare_digest(self.headers.get('Authorization', ''), 'Bearer ' + token):
+            self.respond(401, {'error':'Access token required'})
+            return False
+        return True
+
     def respond(self, status, data, content_type='application/json'):
         body = json.dumps(data).encode() if content_type == 'application/json' else data.encode()
         self.send_response(status)
@@ -80,6 +89,23 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == '/api/health':
             return self.respond(200, {'status':'ok'})
+        if not path.startswith('/api/') and os.environ.get('FACTORYIQ_SERVE_WEB') == '1':
+            root = (ROOT / 'dist').resolve()
+            file = (root / path.lstrip('/')).resolve()
+            if not file.is_relative_to(root):
+                return self.respond(404, {'error':'Not found'})
+            if not file.is_file():
+                file = root / 'index.html'
+            if not file.is_file():
+                return self.respond(404, {'error':'Frontend not built'})
+            body = file.read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', mimetypes.guess_type(file.name)[0] or 'application/octet-stream')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        if not self.authorized():
+            return
         if path != '/api/workspace':
             return self.respond(404, {'error':'Not found'})
         with connect() as con:
@@ -96,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
         self.save(True)
 
     def save(self, update):
+        if not self.authorized():
+            return
         parts = urlparse(self.path).path.strip('/').split('/')
         if len(parts) != (3 if update else 2) or parts[0] != 'api' or parts[1] not in KINDS:
             return self.respond(404, {'error':'Not found'})
@@ -140,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == '__main__':
     initialize()
-    server = ThreadingHTTPServer(('127.0.0.1',8000),Handler)
-    print('FactoryIQ API running at http://127.0.0.1:8000', flush=True)
+    host = '0.0.0.0' if os.environ.get('PORT') else '127.0.0.1'
+    port = int(os.environ.get('PORT', '8000'))
+    server = ThreadingHTTPServer((host,port),Handler)
+    print(f'FactoryIQ API running on port {port}', flush=True)
     server.serve_forever()

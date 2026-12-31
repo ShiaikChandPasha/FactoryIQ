@@ -1735,3 +1735,34 @@ td small {
   color: #809473;
   cursor: default;
 }
+.access-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: #f1f5f2;
+  padding: 20px;
+}
+.access-screen form {
+  width: min(420px, 100%);
+  background: white;
+  border: 1px solid #dce7df;
+  border-radius: 14px;
+  padding: 32px;
+  box-shadow: 0 12px 35px #24432b12;
+}
+.access-screen h1 {
+  margin-top: 20px;
+}
+.access-screen p {
+  color: #627669;
+}
+.access-screen input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cddbd1;
+  border-radius: 6px;
+  margin: 12px 0;
+}
+.access-screen .primary {
+  width: 100%;
+}
